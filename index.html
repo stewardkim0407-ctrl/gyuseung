@@ -199,7 +199,7 @@ footer{max-width:1100px;margin:0 auto;padding:4px 16px 28px;color:#6b7686;font-s
 window.onerror = function(m, u, l, c){ var e = document.getElementById('nojs_err'); if(e) e.textContent += '오류: ' + m + ' (줄 ' + l + ') '; };
 </script>
 <header>
-  <div><h1>사랑하는 동건이의 건강해지는 식단</h1><div class="sub">종류 → 식품 → 용량(g)을 입력하면 영양소와 케톤 비율이 자동 계산됩니다</div></div>
+  <div><h1>사랑하는 동건이의 건강해지는 식단</h1><div class="sub">종류 → 식품 → 용량(g)을 입력하면 영양소와 케톤 비율이 자동 계산됩니다</div><div class="sub noprint" id="syBadge"></div></div>
   <nav>
     <button id="tab-plan" class="on">식단작성</button>
     <button id="tab-db">식품 DB / 새 식품 추가</button>
@@ -298,6 +298,24 @@ window.onerror = function(m, u, l, c){ var e = document.getElementById('nojs_err
     <div class="msg" style="color:#6b7686">입력된 날만 인쇄·저장됩니다. PDF로 저장하려면 인쇄 창에서 프린터를 <b>"PDF로 저장"</b>으로 선택하세요. <b>기간 엑셀 저장</b>으로 만든 파일은 <b>엑셀 불러오기</b>로 다시 올려 그 기간 전체를 같은 날짜에 복원할 수 있고, 하루만 골라 다른 날짜로 불러올 수도 있습니다. 예전 "일차" 형식 파일도 읽을 수 있습니다. (식품명은 DB의 이름과 같아야 합니다)</div>
     <div class="msg" id="xl_msg"></div>
   </div>
+
+  <div class="card noprint" id="syncCard">
+    <h2>GitHub 동기화 <small style="font-weight:400;color:#6b7686">(PC·휴대폰 같은 내용 보기)</small></h2>
+    <div class="form">
+      <div style="grid-column:span 2"><label>저장소 (사용자명/저장소명)</label><input type="text" id="sy_repo" class="in" placeholder="예) honggildong/keto-web" autocapitalize="off" autocomplete="off"></div>
+      <div><label>브랜치</label><input type="text" id="sy_branch" class="in" autocapitalize="off" autocomplete="off"></div>
+      <div><label>데이터 파일</label><input type="text" id="sy_path" class="in" autocapitalize="off" autocomplete="off"></div>
+      <div style="grid-column:span 2"><label>토큰 (저장할 때만 필요 · 이 기기에만 보관)</label><input type="password" id="sy_token" class="in" autocomplete="off"></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn pri" id="sySave">설정 저장 후 동기화</button>
+      <button class="btn" id="syNow">지금 동기화</button>
+      <button class="btn warn" id="syOff">동기화 끄기</button>
+    </div>
+    <div class="msg" id="syMsg"></div>
+    <div id="syConf" style="display:none;border:2px solid #e0a030;background:#fff8e6;border-radius:8px;padding:10px 12px;margin-top:8px"></div>
+    <div class="msg" style="color:#6b7686">저장소가 <b>공개</b>이면 토큰 없이도 최신 식단을 불러올 수 있고, 입력한 내용을 저장하려면 토큰이 필요합니다. 토큰은 GitHub → Settings → Developer settings → Fine-grained tokens에서 <b>이 저장소만</b> 선택하고 <b>Contents: Read and write</b> 권한으로 만드세요. 입력 후 2~3초 안에 자동 저장되고, 페이지를 열 때 자동으로 불러옵니다. 두 기기 내용이 서로 다르면 "지금 동기화"에서 어느 쪽을 쓸지 묻습니다. 보고 있는 날짜는 기기마다 따로 기억합니다.</div>
+  </div>
 </section>
 
 <!-- ============================ 식품 DB ============================ -->
@@ -334,7 +352,7 @@ window.onerror = function(m, u, l, c){ var e = document.getElementById('nojs_err
     <div class="scroll" style="max-height:560px;overflow:auto">
     <table id="dbTbl"><thead><tr><th>종류</th><th>식품명</th><th>1g당 탄수화물</th><th>1g당 단백질</th><th>1g당 지방</th><th>1g당 열량</th><th>비고/출처</th><th></th></tr></thead><tbody></tbody></table>
     </div>
-    <div class="msg" style="color:#6b7686">※ 내가 추가한 식품·요리는 이 브라우저에만 저장됩니다. 브라우저 데이터를 지우거나 다른 기기에서 쓰려면 "내보내기"로 파일을 받아 두세요.</div>
+    <div class="msg" style="color:#6b7686">※ 내가 추가한 식품·요리는 이 브라우저에 저장됩니다. 식단작성 화면 아래의 "GitHub 동기화"를 설정하면 다른 기기에서도 같은 내용을 쓸 수 있고, 따로 파일로 보관하려면 "내보내기"를 쓰세요.</div>
   </div>
 </section>
 
@@ -387,9 +405,10 @@ const DISH_T = '요리', MEAL_TYPES = TYPES.concat([DISH_T]);
 const APP_TITLE = '사랑하는 동건이의 건강해지는 식단';
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if(text != null) e.textContent = text; if(cls) e.className = cls; return e; };
+let onStoreSet = null;   // GitHub 동기화가 저장 변경을 감지하는 용도
 const store = {
   get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
-  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+  set(k, v){ try{ const s = JSON.stringify(v), old = localStorage.getItem(k); localStorage.setItem(k, s); if(old !== s && onStoreSet) onStoreSet(k); }catch(e){} }
 };
 const num = v => { const x = parseFloat(v); return isFinite(x) ? x : 0; };
 const fmt = (x, d) => (isFinite(x) ? x.toFixed(d) : '');
@@ -1241,6 +1260,171 @@ $('impGo').onclick = () => {
   flushSave(); buildMeals();
   xmsg(jobs.length + '일치를 불러왔습니다.', true);
 };
+
+/* ---------------- GitHub 동기화 (저장소의 JSON 파일) ---------------- */
+const SY_CFG = 'keto_sync_cfg', SY_META = 'keto_sync_meta';   // 이 기기 전용(동기화 대상 아님)
+const syLoad = k => { try{ return JSON.parse(localStorage.getItem(k) || 'null'); }catch(e){ return null; } };
+const syStore = (k, v) => { try{ if(v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); }catch(e){} };
+const syCfg = () => { const c = syLoad(SY_CFG); return c && c.repo ? c : null; };
+let syBusy = false, syAgain = false, syTimer = null, syIgnore = false, syLast = 0, syPending = null;
+
+function syHash(o){
+  const s = JSON.stringify(o); let a = 5381, b = 52711;
+  for(let i = 0; i < s.length; i++){ const c = s.charCodeAt(i); a = ((a * 33) ^ c) >>> 0; b = ((b * 31) + c) >>> 0; }
+  return a.toString(16) + b.toString(16) + s.length;
+}
+function syPayload(){   // 이 기기의 현재 내용 (보고 있는 날짜는 제외)
+  const days = {}, dt = {};
+  Object.keys(S.days).sort().forEach(k => { if(!isBlankDay(S.days[k])) days[k] = S.days[k]; });
+  Object.keys(S.dt).sort().forEach(k => { dt[k] = S.dt[k]; });
+  return {targets:S.targets, dt, days, custom, dishes};
+}
+const dayHas = d => !!d && ['b','l','d'].some(m => Array.isArray(d[m]) && d[m].some(r => r && r.food));
+const syCounts = p => ({days:Object.keys(p.days || {}).filter(k => dayHas(p.days[k])).length, foods:(p.custom || []).length, dishes:(p.dishes || []).length});
+const syEmpty = p => { const c = syCounts(p); return !c.days && !c.foods && !c.dishes; };
+function b64enc(s){ const u = new TextEncoder().encode(s); let b = ''; for(let i = 0; i < u.length; i += 0x8000) b += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(b); }
+function b64dec(s){ const b = atob(s.replace(/\s/g, '')), u = new Uint8Array(b.length); for(let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new TextDecoder().decode(u); }
+
+function syBadge(t, err){ const e = $('syBadge'); e.textContent = t ? '☁ ' + t : ''; e.style.color = err ? '#ffd0d0' : ''; }
+function syMsg(t, ok){ const m = $('syMsg'); m.textContent = t || ''; m.className = 'msg ' + (ok ? 'ok' : 'err'); }
+const syTime = () => { const d = new Date(); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
+
+function syUrl(c){ return 'https://api.github.com/repos/' + c.repo + '/contents/' + c.path.split('/').map(encodeURIComponent).join('/'); }
+function syHeaders(c, raw){ const h = {'Accept': raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json'}; if(c.token) h.Authorization = 'Bearer ' + c.token; return h; }
+async function syGet(c){
+  const url = syUrl(c) + '?ref=' + encodeURIComponent(c.branch);
+  const r = await fetch(url, {headers:syHeaders(c), cache:'no-store'});
+  if(r.status === 404) return null;
+  if(r.status === 401) throw new Error('토큰이 올바르지 않거나 만료되었습니다.');
+  if(r.status === 403) throw new Error('접근이 거부되었거나 요청 한도를 넘었습니다. 잠시 후 다시 시도하세요.');
+  if(!r.ok) throw new Error('GitHub 응답 오류 (' + r.status + ')');
+  const j = await r.json();
+  if(Array.isArray(j) || !j.sha) throw new Error('데이터 파일 경로가 올바르지 않습니다.');
+  let text;
+  if(j.content && j.encoding === 'base64') text = b64dec(j.content);
+  else { const r2 = await fetch(url, {headers:syHeaders(c, true), cache:'no-store'}); if(!r2.ok) throw new Error('파일을 읽지 못했습니다 (' + r2.status + ')'); text = await r2.text(); }
+  return {sha:j.sha, text};
+}
+function syParse(text){
+  try{ const o = JSON.parse(text); if(o && o.type === 'keto-sync' && o.data && typeof o.data === 'object') return o; }catch(e){}
+  return null;
+}
+async function syPush(c, payload, sha){
+  const obj = {type:'keto-sync', version:1, updated:new Date().toISOString(), data:payload};
+  const body = {message:'식단 동기화 ' + obj.updated, content:b64enc(JSON.stringify(obj)), branch:c.branch};
+  if(sha) body.sha = sha;
+  const h = syHeaders(c); h['Content-Type'] = 'application/json';
+  const r = await fetch(syUrl(c), {method:'PUT', headers:h, body:JSON.stringify(body)});
+  if(r.status === 409 || r.status === 422){ const e = new Error('다른 기기에서 먼저 저장했습니다.'); e.retry = true; throw e; }
+  if(r.status === 401) throw new Error('토큰이 올바르지 않거나 만료되었습니다.');
+  if(r.status === 403 || r.status === 404) throw new Error('저장할 수 없습니다. 저장소 이름과 토큰 권한(Contents: Read and write, 이 저장소 선택)을 확인하세요.');
+  if(!r.ok) throw new Error('저장 실패 (' + r.status + ')');
+  const j = await r.json();
+  syStore(SY_META, {sha:j.content.sha, hash:syHash(payload)});
+}
+function syApply(d){   // 저장소 내용을 이 기기에 적용
+  if(saveT){ clearTimeout(saveT); saveT = null; }
+  const days = d.days && typeof d.days === 'object' ? d.days : {};
+  let y0 = S.startYear;
+  Object.keys(days).forEach(k => { if(pkey(k) && +k.slice(0, 4) < y0 && +k.slice(0, 4) >= 2000) y0 = +k.slice(0, 4); });
+  S = normalize({targets:d.targets, dt:d.dt, days, startYear:y0, cur:S.cur});
+  custom = (Array.isArray(d.custom) ? d.custom : []).filter(x => x && typeof x.name === 'string' && TYPES.includes(x.t) && ['c','p','f','k'].every(k => typeof x[k] === 'number' && isFinite(x[k]) && x[k] >= 0));
+  dishes = (Array.isArray(d.dishes) ? d.dishes : []).filter(x => x && typeof x.name === 'string' && Array.isArray(x.items));
+  rebuildFoods(); rebuildDishes();
+  syIgnore = true;
+  try{ flushSave(); store.set('keto_custom_v1', custom); saveDishes(); }finally{ syIgnore = false; }
+  initDateSel(); buildTargets(); buildMeals(); renderDb(); renderDishes();
+  return syPayload();
+}
+function syConflictUI(c, remote, rd){
+  syPending = remote.sha;
+  const L = syCounts(syPayload()), R = syCounts(rd.data), box = $('syConf');
+  const line = (n, x) => n + ': 식단 입력 ' + x.days + '일 · 내 식품 ' + x.foods + '개 · 요리 ' + x.dishes + '개';
+  box.textContent = '';
+  box.appendChild(el('div', '이 기기와 GitHub의 내용이 서로 다릅니다. 어느 쪽을 사용할까요?'));
+  box.firstChild.style.fontWeight = '700';
+  box.appendChild(el('div', line('GitHub(' + (rd.updated ? new Date(rd.updated).toLocaleString('ko-KR') : '시각 모름') + ' 저장)', R)));
+  box.appendChild(el('div', line('이 기기', L)));
+  const row = el('div', null, 'row'); row.style.marginTop = '8px';
+  const b1 = el('button', 'GitHub 내용 사용 (이 기기 내용은 사라짐)', 'btn');
+  const b2 = el('button', '이 기기 내용 사용 (GitHub 내용을 덮어씀)', 'btn pri');
+  const b3 = el('button', '나중에', 'btn');
+  b1.onclick = () => { if(!confirm('이 기기에만 있는 입력이 사라집니다. 계속할까요?')) return;
+    const p = syApply(rd.data); syStore(SY_META, {sha:remote.sha, hash:syHash(p)}); syDone(); syMsg('GitHub 내용을 불러왔습니다.', true); };
+  b2.onclick = async () => { if(!c.token){ syMsg('이 기기 내용을 저장하려면 토큰이 필요합니다.'); return; }
+    box.style.display = 'none'; syPending = null;
+    try{ await syPush(c, syPayload(), remote.sha); syDone(); syMsg('이 기기 내용을 GitHub에 저장했습니다.', true); }catch(e){ syMsg(e.message); syBadge('동기화 오류', true); } };
+  b3.onclick = () => { box.style.display = 'none'; syBadge('내용이 달라 선택 필요', true); };
+  [b1, b2, b3].forEach(b => row.appendChild(b)); box.appendChild(row); box.style.display = 'block';
+  syBadge('내용이 달라 선택 필요', true); syMsg('');
+}
+function syDone(){ syPending = null; $('syConf').style.display = 'none'; syLast = Date.now(); syBadge('동기화됨 ' + syTime()); }
+
+async function syncNow(manual, retried){
+  const c = syCfg(); if(!c) return;
+  if(syBusy){ syAgain = true; return; }
+  syBusy = true; clearTimeout(syTimer);
+  try{
+    syIgnore = true; try{ flushSave(); }finally{ syIgnore = false; }
+    syBadge('동기화 중…');
+    const remote = await syGet(c), meta = syLoad(SY_META) || {}, lp = syPayload(), lh = syHash(lp);
+    if(!remote){
+      if(syEmpty(lp)){ syDone(); if(manual) syMsg('저장소에 데이터 파일이 아직 없습니다. 식단을 입력하면 만들어집니다.', true); }
+      else if(!c.token){ syBadge('읽기 전용 (토큰 없음)', true); syMsg('데이터 파일이 아직 없습니다. 처음 저장하려면 토큰을 입력하세요.'); }
+      else { await syPush(c, lp, null); syDone(); if(manual) syMsg('GitHub에 처음 저장했습니다.', true); }
+    } else {
+      const rd = syParse(remote.text); if(!rd) throw new Error('데이터 파일 형식이 올바르지 않습니다. (' + c.path + ')');
+      if(meta.sha === remote.sha){
+        if(lh === meta.hash){ syDone(); if(manual) syMsg('최신 상태입니다.', true); }
+        else if(!c.token){ syBadge('읽기 전용 (저장 안 됨)', true); syMsg('토큰이 없어 이 기기의 변경이 GitHub에 저장되지 않습니다.'); }
+        else { await syPush(c, lp, remote.sha); syDone(); if(manual) syMsg('GitHub에 저장했습니다.', true); }
+      } else {
+        const localChanged = meta.hash ? lh !== meta.hash : !syEmpty(lp);
+        if(!localChanged){ const p = syApply(rd.data); syStore(SY_META, {sha:remote.sha, hash:syHash(p)}); syDone(); if(manual) syMsg('GitHub의 최신 내용을 불러왔습니다.', true); }
+        else if(syHash(rd.data) === lh){ syStore(SY_META, {sha:remote.sha, hash:lh}); syDone(); }
+        else syConflictUI(c, remote, rd);
+      }
+    }
+  }catch(e){
+    if(e && e.retry && !retried){ syBusy = false; return syncNow(manual, true); }
+    syBadge('동기화 오류', true); syMsg(e && e.message ? e.message : '동기화에 실패했습니다.');
+  }finally{
+    syBusy = false;
+    if(syAgain){ syAgain = false; schedulePush(); }
+  }
+}
+function schedulePush(){
+  const c = syCfg(); if(!c || !c.token || syIgnore || syPending) return;
+  const m = syLoad(SY_META) || {};
+  if(m.hash && syHash(syPayload()) === m.hash) return;   // 동기화할 변경 없음 (날짜 이동 등)
+  syBadge('저장 대기…'); clearTimeout(syTimer); syTimer = setTimeout(() => syncNow(false), 2500);
+}
+onStoreSet = () => schedulePush();
+document.addEventListener('visibilitychange', () => {
+  if(!syCfg()) return;
+  if(document.visibilityState === 'hidden'){ if(syTimer){ clearTimeout(syTimer); syTimer = null; syncNow(false); } }
+  else if(Date.now() - syLast > 30000) syncNow(false);
+});
+
+(function syInit(){
+  const c = syCfg() || {}, h = location.hostname.endsWith('.github.io') ? location.hostname.split('.')[0] + '/' + (location.pathname.split('/')[1] || '') : '';
+  $('sy_repo').value = c.repo || h; $('sy_branch').value = c.branch || 'main'; $('sy_path').value = c.path || 'keto_data.json';
+  $('sy_token').placeholder = c.token ? '(저장됨 · 바꾸려면 새로 입력)' : '읽기만 할 때는 비워 두세요';
+  $('sySave').onclick = () => {
+    const old = syCfg() || {}, repo = $('sy_repo').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/+$/, ''),
+      branch = $('sy_branch').value.trim() || 'main', path = $('sy_path').value.trim().replace(/^\/+/, '') || 'keto_data.json', tok = $('sy_token').value.trim();
+    if(!/^[\w.-]+\/[\w.-]+$/.test(repo)){ syMsg('저장소를 "사용자명/저장소명" 형식으로 입력하세요.'); return; }
+    syStore(SY_CFG, {repo, branch, path, token: tok || (old.repo === repo ? old.token : '') || ''});
+    if(old.repo !== repo || old.branch !== branch || old.path !== path) syStore(SY_META, null);
+    $('sy_token').value = ''; $('sy_token').placeholder = syCfg().token ? '(저장됨 · 바꾸려면 새로 입력)' : '읽기만 할 때는 비워 두세요';
+    syMsg(''); syncNow(true);
+  };
+  $('syNow').onclick = () => { if(!syCfg()){ syMsg('먼저 저장소를 입력하고 "설정 저장 후 동기화"를 누르세요.'); return; } syMsg(''); syncNow(true); };
+  $('syOff').onclick = () => { if(!syCfg() || !confirm('이 기기의 동기화 설정과 토큰을 지울까요? (식단 데이터는 그대로 남습니다)')) return;
+    syStore(SY_CFG, null); syStore(SY_META, null); clearTimeout(syTimer); syPending = null; $('syConf').style.display = 'none';
+    $('sy_token').value = ''; $('sy_token').placeholder = '읽기만 할 때는 비워 두세요'; syBadge(''); syMsg('동기화를 껐습니다.', true); };
+  if(syCfg()) syncNow(false);
+})();
 
 /* ---------------- 시작 ---------------- */
 initDateSel();
